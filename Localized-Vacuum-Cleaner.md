@@ -28,7 +28,7 @@ Esta parte la hacemos en tres pasos:
 
 **1. Tapar las mesas.** En el mapa, las mesas y las sillas solo aparecen como puntitos negros: sus *patas*. Si no hacemos nada, el robot intenta pasar por debajo y se choca con ellas. La función `tapar_mesas` busca las manchas negras pequeñas, junta las que están a menos de `MESA_MAX` (1 m) y rellena de negro el rectángulo que ocupan. Así cada mesa, con sus sillas, se convierte en un bloque y el robot nunca pasa por debajo.
 
-**2. Erosionar el espacio libre.** El mapa no coincide exactamente con Gazebo: en algunas paredes hay unos centímetros de diferencia. Como además el robot mide lo mismo que la casilla, cualquier error así es un choque seguro. Por eso, antes de decidir qué casillas están libres, **engordamos** las paredes y los obstáculos `MARGEN` = 4 cm (con `cv2.dilate`), que es lo mismo que *erosionar* la zona blanca. Así el robot siempre deja un pequeño hueco con las paredes.
+**2. Erosionar el espacio libre.** Antes de decidir qué casillas están libres, **erosionamos** la zona libre del mapa: hacemos las paredes y los obstáculos un poco más grandes (`MARGEN` = 4 cm). Así el robot siempre deja un pequeño hueco con las paredes y no se choca.
 
 **3. Contar el porcentaje.** Para cada casilla contamos cuántos píxeles son obstáculo y cuántos hay en total. Si el porcentaje es mayor o igual que `OCUPADO_MIN` (5 %), la casilla está **ocupada**; si no, está **libre**.
 
