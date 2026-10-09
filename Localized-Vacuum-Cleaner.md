@@ -62,7 +62,6 @@ Con la ruta calculada, la función `seguir_ruta` la recorre:
 * **Tramos rectos.** Primero junta las casillas seguidas que están en línea recta, para que el robot no se pare en cada casilla.
 * **Girar.** En cada casilla de giro el robot se para y gira sobre sí mismo hasta el ángulo del siguiente tramo (casi siempre 90°, -90° o 180°) con el **PD de giro**. La parte **P** lo lleva hacia el ángulo y la parte **D** lo frena al acercarse, para que no se pase. El giro termina cuando el error es menor de `0.5°`.
 * **Avanzar recto.** Va a velocidad constante (`V_MAX` = 0.15 m/s) y el **PD de recta** le mantiene el rumbo exacto del tramo. Así va paralelo a las casillas y nunca en diagonal.
-* **Llegar.** Mide cuánto ha avanzado *sobre la recta*, no la distancia al punto, así que sabe exactamente cuándo ha llegado al centro de la casilla de giro.
 * **Pintar.** Cada casilla por la que pasa se pinta de **azul**.
 
 Todas las constantes están en la parte de arriba del código, por si queremos cambiar el `tamaño de la casilla`, el `margen`, las `velocidades`, las `ganancias de los PD`, los `offsets`...
