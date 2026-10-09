@@ -64,7 +64,7 @@ Con la ruta calculada, la función `seguir_ruta` la recorre:
 * **Avanzar recto.** Va a velocidad constante (`V_MAX` = 0.15 m/s) y el **PD de recta** le mantiene el rumbo exacto del tramo. Así va paralelo a las casillas y nunca en diagonal.
 * **Pintar.** Cada casilla por la que pasa se pinta de **azul**.
 
-Todas las constantes están en la parte de arriba del código, por si queremos cambiar el `tamaño de la casilla`, el `margen`, las `velocidades`, las `ganancias de los PD`, los `offsets`...
+Todas las constantes están en la parte de arriba del código, por si queremos cambiar el `tamaño de la casilla`, el `margen`, las `velocidades`, las `ganancias de los PD`, los `offsets`
 
 ## Problemas que nos hemos encontrado
 1. **Se chocaba con las mesas:** en el mapa las mesas son solo puntos (las patas) y el robot intentaba pasar por debajo. Lo arreglamos rellenando cada mesa con sus sillas como un bloque.
