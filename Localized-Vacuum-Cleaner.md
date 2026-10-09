@@ -34,7 +34,7 @@ Esta parte la hacemos en tres pasos:
 
 En el mapa, las paredes y las mesas salen en **negro**, las casillas ocupadas en **azul** y la rejilla en **gris**.
 
-![Imagen_rejilla](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Rejilla_vacuum_loc.png?raw=true)
+![Imagen_rejilla](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Screenshot%20from%202026-10-09%2021-23-41.png)
 
 ## 4. Algoritmo BSA
 La función `calcular_ruta` calcula **toda la ruta de una vez**, con el robot parado, antes de empezar a moverse. Lo único que hace es *simular* el recorrido sobre la rejilla. Usa una lista de direcciones en orden de prioridad:
