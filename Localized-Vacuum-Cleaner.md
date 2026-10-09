@@ -55,7 +55,6 @@ Las casillas por las que ya ha pasado hacen de *obstáculos virtuales*: no vuelv
 
 La ruta se pinta en el mapa: en **rojo** los tramos rectos y en **amarillo** los saltos.
 
-![Imagen_BSA](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/BSA_vacuum_loc.png?raw=true)
 
 ## 5. Navegación
 Con la ruta calculada, la función `seguir_ruta` la recorre:
