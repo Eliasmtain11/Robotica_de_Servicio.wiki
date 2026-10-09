@@ -16,11 +16,7 @@ Para eso hay que **relacionar puntos**: ponemos el robot en un sitio de la casa,
 
 Con esas parejas de puntos (*mundo ↔ mapa*) sacamos la **matriz de transformación**, que hace a la vez el escalado, la rotación y la traslación. Con su inversa hacemos el camino contrario, de píxeles a metros. En el código son las funciones `mundo_a_mapa` y `mapa_a_mundo`.
 
-**Cuantos más puntos, mejor.** Con pocos puntos, un error al medir uno de ellos desplaza todo el mapa. Con muchos puntos repartidos por la casa, los errores se compensan entre sí. Por eso calculamos la matriz por **mínimos cuadrados**, que busca la matriz que mejor encaja con *todos* los puntos a la vez.
-
-En nuestro caso cogimos **9 puntos** repartidos por la casa. Para no tener que buscar el píxel a ojo usamos el láser: en cada punto el robot se paraba, giraba 90° cuatro veces y miraba dónde estaban las paredes. Ese dibujo lo encajábamos con las paredes del mapa, y así sacábamos el píxel exacto. Al final, el error de cada punto es de más o menos **1 cm**.
-
-![Imagen_registro](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Registro_vacuum_loc.png?raw=true)
+**Cuantos más puntos, mejor.** Con pocos puntos, un error al medir uno de ellos desplaza todo el mapa. Con muchos puntos repartidos por la casa, los errores se compensan entre sí. 
 
 ## 2. Tamaño del robot y de las casillas
 Mirando el modelo del robot (`create_body.dae`) vimos que mide unos **0.35 m** de diámetro contando el parachoques. Por eso las casillas miden **`L = 0.35 m`**, lo mismo que el robot. Así, cada vez que el robot pasa por el centro de una casilla, la limpia entera y no quedan franjas sin limpiar entre una pasada y otra.
