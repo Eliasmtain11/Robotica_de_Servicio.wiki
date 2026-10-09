@@ -1,130 +1,85 @@
 # DETALLES DE LA PRÁCTICA
-El objetivo de esta práctica es programar una aspiradora **con autolocalización**. El robot sabe en todo momento su posición y su orientación en la casa (`x`, `y` y `yaw`, con `HAL.getPose3d()`). Además, tenemos el mapa de la casa en una imagen PNG de 1012 x 1012 píxeles. Con esa información, tiene que limpiar la mayor superficie posible sin dejarse zonas.
+En esta práctica tenemos que programar una aspiradora **autolocalizada**: el robot sabe en todo momento dónde está (`x`, `y` y `yaw`) y además tenemos el mapa de la casa en una imagen de 1012 x 1012 píxeles. Con eso, la idea es planificar una ruta que pase por toda la casa y recorrerla sin chocarse con nada.
 
-He dividido la práctica en 4 fases:
-1. Relacionar el mapa con el mundo de Gazebo.
-2. Dividir el mapa en una rejilla de casillas.
-3. Calcular la ruta completa con el algoritmo **BSA** (Backtracking Spiral Algorithm).
-4. Recorrer esa ruta con un controlador **PD**.
-
-En la versión final **no se usa el láser para navegar**: toda la información sale del mapa y de la posición del robot.
+La práctica la hemos dividido en 4 partes:
+1. **Registro del sistema de referencia:** relacionar el mundo de Gazebo con el mapa.
+2. **Rejilla:** dividir el mapa en casillas y decidir cuáles están libres.
+3. **Ruta:** calcular el recorrido completo con el algoritmo *BSA* (*Backtracking Spiral Algorithm*).
+4. **Navegación:** recorrer la ruta con dos controladores **PD**, uno para girar y otro para ir recto.
 
 # DESARROLLO DE LA PRÁCTICA
 
-## 1. Relación entre el mapa y el mundo
-Cada píxel del mapa corresponde a un punto del mundo, así que lo primero es encontrar la transformación que pasa de metros a píxeles y al revés. Como el robot se mueve en el plano, basta con una **matriz de transformación homogénea** de 3x3, que hace a la vez el escalado, la rotación y la traslación:
+## 1. Registro del sistema de referencia
+El robot nos da su posición en metros, pero el mapa va en píxeles. Así que lo primero es saber qué píxel del mapa corresponde a cada punto del mundo.
 
-```
-[col ]       [x]
-[fila] = T · [y]
-[ 1  ]       [1]
-```
+Para eso hay que **relacionar puntos**: ponemos el robot en un sitio de la casa, apuntamos su posición en el mundo y buscamos en qué píxel del mapa está. Relacionar los dos sistemas de coordenadas es lo que se llama ***registro del sistema de referencia***.
 
-Para pasar de píxeles a metros uso la inversa (`np.linalg.inv(T)`). Así, con una sola matriz tengo las dos funciones: `mundo_a_mapa` y `mapa_a_mundo`.
+Con esas parejas de puntos (*mundo ↔ mapa*) sacamos la **matriz de transformación**, que hace a la vez el escalado, la rotación y la traslación. Con su inversa hacemos el camino contrario, de píxeles a metros. En el código son las funciones `mundo_a_mapa` y `mapa_a_mundo`.
 
-La primera versión de la matriz la saqué de los datos del propio ejercicio (≈ 101.2 px/m), pero al comprobarla vi que el mapa estaba algo desplazado respecto al mundo. Mi idea era mover el robot con las flechas del teclado a varios puntos de la casa y apuntar el píxel de cada uno, pero la consola del ejercicio no deja leer el teclado. Por eso hice un **programa de calibración automático** con el láser:
+**Cuantos más puntos, mejor.** Con pocos puntos, un error al medir uno de ellos desplaza todo el mapa. Con muchos puntos repartidos por la casa, los errores se compensan entre sí. Por eso calculamos la matriz por **mínimos cuadrados**, que busca la matriz que mejor encaja con *todos* los puntos a la vez.
 
-* El robot se para en 10 sitios de la casa.
-* En cada uno gira 4 veces 90° y, **parado**, toma una lectura del láser, teniendo en cuenta que el láser está 13.9 cm por delante del centro del robot.
-* Pasa esas lecturas al mapa y busca el desplazamiento con el que mejor encajan con las paredes, usando una transformada de distancias.
+En nuestro caso cogimos **9 puntos** repartidos por la casa. Para no tener que buscar el píxel a ojo usamos el láser: en cada punto el robot se paraba, giraba 90° cuatro veces y miraba dónde estaban las paredes. Ese dibujo lo encajábamos con las paredes del mapa, y así sacábamos el píxel exacto. Al final, el error de cada punto es de más o menos **1 cm**.
 
-Así consigo parejas **punto del mundo ↔ píxel del mapa**, y con ellas calculo la matriz por **mínimos cuadrados**:
+![Imagen_registro](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Registro_vacuum_loc.png?raw=true)
 
-```python
-T = np.array([[-99.9363, -0.3155, 577.67],
-              [-0.4528, 100.7390, 417.86],
-              [0.0, 0.0, 1.0]])
-```
+## 2. Tamaño del robot y de las casillas
+Mirando el modelo del robot (`create_body.dae`) vimos que mide unos **0.35 m** de diámetro contando el parachoques. Por eso las casillas miden **`L = 0.35 m`**, lo mismo que el robot. Así, cada vez que el robot pasa por el centro de una casilla, la limpia entera y no quedan franjas sin limpiar entre una pasada y otra.
 
-El error de cada punto es menor de 1.2 px (≈ 1 cm) y la escala es de ≈ 100.3 px/m.
+La rejilla se centra en el punto de salida del robot, `(-1, 1.5)`, para que empiece justo en el centro de una casilla. Además, con `OFFSET_X` y `OFFSET_Y` podemos mover la rejilla unos píxeles para que las casillas encajen mejor con las paredes.
 
-Hay que tener cuidado con los ejes: la `x` del mundo crece hacia la **izquierda** del mapa y la `y` hacia **abajo**. Por eso los centros de las casillas siempre los calculo con la matriz inversa, nunca "a mano".
+## 3. ¿Qué casillas están libres?
+Esta parte la hacemos en tres pasos:
 
-## 2. Tamaño del robot
-Antes de hacer la rejilla necesitaba saber cuánto mide el robot. Buscando en el contenedor los ficheros del modelo, vi que el cuerpo viene de la malla `create_body.dae`. La malla está en pulgadas (escala `0.0254`) y su radio es de 6.495 pulgadas:
+**1. Tapar las mesas.** En el mapa, las mesas y las sillas solo aparecen como puntitos negros: sus *patas*. Si no hacemos nada, el robot intenta pasar por debajo y se choca con ellas. La función `tapar_mesas` busca las manchas negras pequeñas, junta las que están a menos de `MESA_MAX` (1 m) y rellena de negro el rectángulo que ocupan. Así cada mesa, con sus sillas, se convierte en un bloque y el robot nunca pasa por debajo.
 
-* Radio del cuerpo: 6.495 × 0.0254 = **0.165 m**
-* Diámetro con el parachoques: **≈ 0.35 m** (≈ 35 px en el mapa)
+**2. Erosionar el espacio libre.** El mapa no coincide exactamente con Gazebo: en algunas paredes hay unos centímetros de diferencia. Como además el robot mide lo mismo que la casilla, cualquier error así es un choque seguro. Por eso, antes de decidir qué casillas están libres, **engordamos** las paredes y los obstáculos `MARGEN` = 4 cm (con `cv2.dilate`), que es lo mismo que *erosionar* la zona blanca. Así el robot siempre deja un pequeño hueco con las paredes.
 
-## 3. Rejilla
-Con la matriz y el tamaño del robot, dividir el mapa es sencillo. La función `dividir_rejilla` recorre el mapa con dos bucles `for` y, para cada casilla:
+**3. Contar el porcentaje.** Para cada casilla contamos cuántos píxeles son obstáculo y cuántos hay en total. Si el porcentaje es mayor o igual que `OCUPADO_MIN` (5 %), la casilla está **ocupada**; si no, está **libre**.
 
-* Calcula su centro en metros con la matriz inversa. La función devuelve un diccionario `{casilla: centro}`, que luego usa la navegación.
-* Si la casilla tiene **algún píxel negro** (pared u obstáculo), la marca como **ocupada**. Para el algoritmo, una casilla ocupada es lo mismo que una **ya limpia**: no hay que pasar por ella.
-* Si no tiene ninguno, la guarda como **libre** (sucia).
+En el mapa, las paredes y las mesas salen en **negro**, las casillas ocupadas en **azul** y la rejilla en **gris**.
 
-El tamaño de la casilla es **0.35 m**, igual que el robot. Así, cada vez que el robot pasa por el centro de una casilla, la limpia entera. Si la casilla fuese más grande que el robot, quedarían franjas sin limpiar entre una pasada y otra.
-
-Además, la rejilla se coloca de forma que el robot empiece justo en el **centro de una casilla**:
-
-```python
-OFFSET_COL = (col_robot - TAM / 2) % TAM
-OFFSET_FILA = (fila_robot - TAM / 2) % TAM
-```
-
-Las casillas ocupadas se pintan de **azul**, pero solo en su parte blanca. Con una máscara (`mapa >= 128`), las paredes se quedan en negro y se siguen viendo. Encima se dibujan las líneas de la rejilla en gris.
-
-![Imagen_rejilla](https://github.com/Eliasmtain11/Robotica_Movil/blob/main/Images/Rejilla_vacuum_loc.png)
+![Imagen_rejilla](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Rejilla_vacuum_loc.png?raw=true)
 
 ## 4. Algoritmo BSA
-Esta ha sido la parte más complicada. La función `calcular_ruta` calcula **toda la ruta de una vez, con el robot parado**, antes de empezar a moverse. Recibe la posición del robot, que se calcula en el `main`, y simula el recorrido sobre la rejilla:
+La función `calcular_ruta` calcula **toda la ruta de una vez**, con el robot parado, antes de empezar a moverse. Lo único que hace es *simular* el recorrido sobre la rejilla. Usa una lista de direcciones en orden de prioridad:
 
-1. **Dirección prioritaria:** tengo una lista de prioridad, `PRIORIDAD = [N, E, S, O]`. El robot empieza por la primera dirección de la lista que tenga una casilla sucia delante.
-2. **Avanzar recto:** sigue en esa dirección mientras la casilla de delante esté sucia.
-3. **Girar:** cuando delante hay una casilla ocupada o ya limpia, cambia a la **siguiente** dirección de la lista (después del norte el este, después del este el sur...). Si esa también está bloqueada, prueba la siguiente. Como N → E → S → O es siempre un giro a la derecha, la ruta se va cerrando en **espiral**.
-4. **Vecinos (puntos de retorno):** en cada casilla por la que pasa, guarda en una lista las casillas libres de **arriba, abajo, izquierda y derecha** (sin diagonales). Las que se van limpiando dejan de contar.
-5. **Punto crítico:** cuando no puede ir en ninguna dirección, la espiral ha terminado. Entonces elige de la lista el vecino sucio **más cercano** (distancia euclídea) y va hasta él por el camino más corto, con una búsqueda en anchura (**BFS**). Ese camino solo pasa por casillas libres, limpias o sucias, **nunca a través de las paredes**.
-6. Desde ahí empieza otra espiral, y así hasta que no quedan vecinos sucios.
+```python
+PRIORIDAD = [N, E, O, S]
+```
 
-Las casillas ya limpias funcionan como **obstáculos virtuales**: el robot no vuelve a pasar por ellas, salvo cuando tiene que llegar a un punto de retorno.
+Y sigue estas reglas:
 
-Al terminar de planificar, la ruta se pinta en el mapa con este código de colores:
-* **ROJO** → tramos rectos de la espiral
-* **AMARILLO** → saltos a un punto de retorno
-* **AZUL** → casillas ocupadas y casillas que ya ha limpiado el robot
-* **VERDE** → el robot
-* **GRIS** → la rejilla
+1. **Seguir recto.** El robot va en la dirección actual mientras la casilla de delante esté libre.
+2. **Girar por prioridad.** Cuando la casilla de delante está ocupada (una pared o una casilla ya limpia), prueba la **siguiente** dirección de la lista. Si esa también está ocupada, la siguiente, y así hasta encontrar una libre.
+3. **Guardar vecinos.** En cada casilla por la que pasa, guarda las de **arriba, abajo, izquierda y derecha** que estén libres (sin diagonales). Es una lista que nunca se borra: son los posibles *puntos de retorno*.
+4. **Punto crítico y salto.** Cuando no puede ir en ninguna dirección, ha llegado a un ***punto crítico***. Entonces busca en la lista de vecinos el **más cercano** (distancia euclídea) por el que todavía no haya pasado, y va hasta él por el camino más corto con una búsqueda en anchura (**BFS**). Ese camino solo pasa por casillas libres, así que **nunca atraviesa una pared**. Desde ahí sigue con las reglas 1 y 2.
+5. **Fin.** Cuando no queda ningún vecino sin pasar, la ruta está completa.
 
-![Imagen_BSA](https://github.com/Eliasmtain11/Robotica_Movil/blob/main/Images/BSA_vacuum_loc.png)
+Las casillas por las que ya ha pasado hacen de *obstáculos virtuales*: no vuelve a pasar por ellas, salvo cuando tiene que saltar a un punto de retorno.
 
-Lo que más me costó fue que la ruta saliese en espiral. En las primeras versiones recorría la lista de prioridad siempre desde el principio, en vez de empezar por la siguiente a la dirección actual, y el robot hacía zig-zag. También probé otras prioridades y otras formas de girar, pero al final me quedé con la versión más simple.
+La ruta se pinta en el mapa: en **rojo** los tramos rectos y en **amarillo** los saltos.
 
-Un punto a mejorar es la elección del punto de retorno. Con la distancia euclídea, a veces elige uno que está al otro lado de una pared. El BFS encuentra igualmente un camino válido, pero más largo. Se podría elegir el vecino cuyo camino BFS sea el más corto.
+![Imagen_BSA](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/BSA_vacuum_loc.png?raw=true)
 
 ## 5. Navegación
-Una vez tengo la ruta, la función `seguir_ruta` la recorre:
+Con la ruta calculada, la función `seguir_ruta` la recorre:
 
-* Junta las casillas que están en **línea recta** en un único tramo, para que el robot no se pare en cada casilla.
-* **Girar:** la función `girar` hace que el robot gire sobre sí mismo hasta el ángulo del tramo (casi siempre 90°, -90° o 180°) con un **controlador PD** sobre el error de ángulo. La parte proporcional lo lleva hacia el ángulo y la derivativa frena el giro para que no se pase. Cuando el error es menor de 0.03 rad (≈ 2°), se para.
-* **Avanzar:** la función `avanzar` va recto hasta el centro de la última casilla del tramo. Usa el mismo PD para mantener el rumbo y, si se separa de la recta que une los centros de las casillas, corrige un poco el ángulo para volver a ella. Al acercarse al final va frenando: `v = min(V_MAX, max(V_MIN, KV * falta))`.
-* Después de cada giro y de cada tramo, el robot se queda **parado medio segundo** para no empezar el siguiente movimiento con inercia.
-* Mientras se mueve, cada casilla por la que pasa se pinta de **azul** en el mapa.
+* **Tramos rectos.** Primero junta las casillas seguidas que están en línea recta, para que el robot no se pare en cada casilla.
+* **Girar.** En cada casilla de giro el robot se para y gira sobre sí mismo hasta el ángulo del siguiente tramo (casi siempre 90°, -90° o 180°) con el **PD de giro**. La parte **P** lo lleva hacia el ángulo y la parte **D** lo frena al acercarse, para que no se pase. El giro termina cuando el error es menor de `0.5°`.
+* **Avanzar recto.** Va a velocidad constante (`V_MAX` = 0.15 m/s) y el **PD de recta** le mantiene el rumbo exacto del tramo. Así va paralelo a las casillas y nunca en diagonal.
+* **Llegar.** Mide cuánto ha avanzado *sobre la recta*, no la distancia al punto, así que sabe exactamente cuándo ha llegado al centro de la casilla de giro.
+* **Pintar.** Cada casilla por la que pasa se pinta de **azul**.
 
-Todas las constantes están en la parte de arriba del código, por si queremos modificar el `tamaño de la casilla`, las `velocidades`, las `ganancias del PD`, la `prioridad de las direcciones`...
+Todas las constantes están en la parte de arriba del código, por si queremos cambiar el `tamaño de la casilla`, el `margen`, las `velocidades`, las `ganancias de los PD`, los `offsets`...
 
-## Fallos y errores en el desarrollo
-Durante el desarrollo de la práctica aparecieron varios fallos que fui solucionando.
-
-1. **Teleoperar con el teclado:** quería mover el robot con las flechas para sacar los puntos de la calibración, pero el código del ejercicio redirige la consola y no se puede leer el teclado. Lo solucioné calibrando de forma automática con el láser.
-
-2. **La imagen del mapa no salía en la web:** el publicador del topic era una variable local y se destruía al salir de la función. Además, `WebGUI.getMap` no me devolvía el mapa. Al final cargo el PNG con `cv2.imread` y lo enseño con `WebGUI.showNumpy`.
-
-3. **Calibración borrosa:** las primeras lecturas del láser salían como arcos, porque el robot medía mientras giraba. Lo arreglé parando el robot antes de cada medida y teniendo en cuenta que el láser está 13.9 cm por delante del centro.
-
-4. **El icono del robot salía desplazado:** en el panel del ejercicio, el icono del robot aparece unos 20 px desplazado hacia arriba a la izquierda. Esto es cosa de la interfaz y no de la matriz: el círculo verde que pinto yo sí coincide con la posición real.
-
-5. **El robot hacía eses:** el controlador era demasiado agresivo para el retardo de las ruedas. Lo sustituí por un PD más suave que primero gira parado y luego avanza.
-
-6. **Se pasaba del destino y no paraba:** solo comprobaba la distancia al punto, así que, si se pasaba, seguía avanzando. Lo cambié para medir cuánto ha avanzado sobre la recta del tramo.
-
-7. **Se quedaba atascado contra la pared:** al ser la casilla del mismo tamaño que el robot, a veces chocaba antes de llegar al centro y se quedaba empujando. Añadí una detección de atasco: si lleva 2 segundos sin avanzar, da el tramo por terminado y sigue con la ruta.
-
-8. **Paraba en mitad de las rectas:** partía los tramos rectos cada pocas casillas. Lo arreglé juntando todas las casillas alineadas en un único tramo.
-
-9. **Láser:** en una versión anterior usaba los rayos del frente del láser (del 85 al 95) para detectar obstáculos y marcar esa casilla como ocupada. Complicaba mucho el código, así que lo quité: con el mapa calibrado y la detección de atasco es suficiente.
+## Problemas que nos hemos encontrado
+1. **Se chocaba con las mesas:** en el mapa las mesas son solo puntos (las patas) y el robot intentaba pasar por debajo. Lo arreglamos rellenando cada mesa con sus sillas como un bloque.
+2. **Se chocaba aunque en el mapa parecía que no:** algunas paredes del mapa están unos centímetros desplazadas respecto a Gazebo. Lo arreglamos engordando los obstáculos 4 cm antes de decidir qué casillas están libres.
+3. **Se pasaba de las casillas de giro:** `HAL.getPose3d()` nos daba la posición con retraso, porque el HAL atiende menos mensajes de los que le llegan. Lo arreglamos leyendo la odometría directamente y quedándonos siempre con la última.
+4. **Acelerar la simulación:** probamos a poner Gazebo más rápido para que las pruebas durasen menos, pero el robot recibía la posición demasiado tarde y se chocaba. Al final hicimos las pruebas en tiempo real.
 
 # RESULTADO FINAL
-Al terminar la ruta, el programa muestra cuántas casillas libres ha limpiado:
+Al terminar, el programa muestra cuántas casillas ha limpiado:
 
 ```
 Fin. Casillas limpias: XX de XX
@@ -132,7 +87,7 @@ Fin. Casillas limpias: XX de XX
 
 Resultado: **XX %** de la casa limpia.
 
-![Imagen_resultado](https://github.com/Eliasmtain11/Robotica_Movil/blob/main/Images/Resultado_vacuum_loc.png)
+![Imagen_resultado](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Screenshot%20from%202026-10-09%2021-10-07.png?raw=true)
 
-### Video de ejemplo
-[![Ver video en YouTube](https://img.youtube.com/vi/ID_DEL_VIDEO/0.jpg)](https://www.youtube.com/watch?v=ID_DEL_VIDEO)
+### Vídeo de ejemplo
+[![Ver video en YouTube](https://img.youtube.com/vi/ayuW5GiNug0/0.jpg)](https://www.youtube.com/watch?v=ayuW5GiNug0)
