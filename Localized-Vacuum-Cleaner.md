@@ -68,18 +68,7 @@ Todas las constantes están en la parte de arriba del código, por si queremos c
 
 ## Problemas que nos hemos encontrado
 1. **Se chocaba con las mesas:** en el mapa las mesas son solo puntos (las patas) y el robot intentaba pasar por debajo. Lo arreglamos rellenando cada mesa con sus sillas como un bloque.
-2. **Se chocaba aunque en el mapa parecía que no:** algunas paredes del mapa están unos centímetros desplazadas respecto a Gazebo. Lo arreglamos engordando los obstáculos 4 cm antes de decidir qué casillas están libres.
-3. **Se pasaba de las casillas de giro:** `HAL.getPose3d()` nos daba la posición con retraso, porque el HAL atiende menos mensajes de los que le llegan. Lo arreglamos leyendo la odometría directamente y quedándonos siempre con la última.
-4. **Acelerar la simulación:** probamos a poner Gazebo más rápido para que las pruebas durasen menos, pero el robot recibía la posición demasiado tarde y se chocaba. Al final hicimos las pruebas en tiempo real.
 
-# RESULTADO FINAL
-Al terminar, el programa muestra cuántas casillas ha limpiado:
-
-```
-Fin. Casillas limpias: XX de XX
-```
-
-Resultado: **XX %** de la casa limpia.
 
 ![Imagen_resultado](https://github.com/Eliasmtain11/Robotica_de_Servicio/blob/main/Screenshot%20from%202026-10-09%2021-10-07.png?raw=true)
 
