@@ -1,5 +1,5 @@
 # DETALLES DE LA PRÁCTICA
-En esta práctica tenemos que programar una aspiradora **autolocalizada**: el robot sabe en todo momento dónde está (`x`, `y` y `yaw`) y además tenemos el mapa de la casa en una imagen de 1012 x 1012 píxeles. Con eso, la idea es planificar una ruta que pase por toda la casa y recorrerla sin chocarse con nada.
+En esta práctica tenemos que programar una aspiradora **autolocalizada**: el robot sabe en todo momento dónde está (`x`, `y` y `yaw`) y además tenemos el mapa de la casa en una imagen. Con eso, la idea es planificar una ruta que pase por toda la casa y recorrerla sin chocarse con nada.
 
 La práctica la hemos dividido en 4 partes:
 1. **Registro del sistema de referencia:** relacionar el mundo de Gazebo con el mapa.
