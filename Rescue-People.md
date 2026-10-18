@@ -1,6 +1,6 @@
 # DETALLES DE LA PRÁCTICA
 
-En esta práctica, **Rescue People**, tenemos que programar un dron para buscar personas en el mar. Partimos de un barco y conocemos unas coordenadas GPS aproximadas de la zona donde están los supervivientes. La idea es llegar hasta allí, recorrer la zona con una trayectoria en espiral y utilizar las cámaras para detectar caras.
+En esta práctica, **Rescue People**, tenemos que programar un dron para buscar personas en el mar. Partimos de un barco y conocemos unas coordenadas GPS aproximadas de la zona donde perdimos la comunicacion con el avion. La idea es llegar hasta allí, recorrer la zona con una trayectoria en espiral y utilizar las cámaras para detectar caras.
 
 Además, simulamos una batería: cuando hace falta recargar, el dron vuelve al barco y después retoma la búsqueda desde el punto donde la dejó. Al terminar, regresa a la base y muestra las posiciones estimadas de las personas encontradas.
 
