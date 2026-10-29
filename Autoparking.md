@@ -14,7 +14,7 @@ La práctica la hemos dividido en 5 partes:
 
 ## 1. Lectura del LiDAR
 
-El LiDAR devuelve una nube de miles de puntos `(x, y, z)` en cada lectura. Al principio usábamos `HAL.getLidarData()`, pero convierte cada punto a una lista de Python y era demasiado lento para ir a 20 Hz. Por eso leemos la nube sin convertir con `HAL.lidar_node.get_point_cloud()` y la pasamos a un array de `numpy`, que procesa todos los puntos de golpe.
+El LiDAR se lee con `HAL.getLidarData()`, que devuelve una lista con miles de puntos `(x, y, z)` en metros en cada lectura. Recorrer esa lista punto a punto con bucles de Python es demasiado lento, así que la pasamos a un array de `numpy`, que procesa todos los puntos de golpe.
 
 El LiDAR va girado respecto al coche: su `x` apunta a la derecha y su `y` hacia delante. Además está 1.25 m por delante del centro del coche (`LIDAR_OFFSET`), así que restamos esa distancia para tener los puntos respecto al centro.
 
@@ -85,7 +85,7 @@ Todas las constantes están en la parte de arriba del código, por si queremos c
 
 # Problemas que nos hemos encontrado
 
-1. El LiDAR iba muy lento: `HAL.getLidarData()` convierte cada punto a Python. Lo arreglamos leyendo la nube directamente y procesándola con `numpy`.
+1. El LiDAR iba muy lento: recorrer los puntos de `HAL.getLidarData()` uno a uno con bucles de Python no daba tiempo. Lo arreglamos pasando la lista a `numpy` y filtrando todos los puntos a la vez.
 2. El coche giraba menos de lo que debería: con el volante a tope describía curvas más abiertas de lo que esperábamos, así que las maniobras calculadas por distancia no salían y el coche se quedaba torcido o fuera del hueco. Lo arreglamos decidiendo cada fase por el ángulo real del coche y añadiendo las S de ajuste al final.
 3. Las ruedas patinaban al cambiar de velocidad de golpe. Lo arreglamos cambiando la velocidad poco a poco.
 4. Con velocidad 0 el volante se iba a la izquierda, así que nunca mandamos una velocidad nula.
