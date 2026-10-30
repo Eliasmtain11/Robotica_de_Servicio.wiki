@@ -2,8 +2,6 @@
 
 > En esta práctica hemos desarrollado un sistema de aparcamiento autónomo en línea. El coche es capaz de observar su entorno, encontrar un hueco libre y ejecutar la maniobra hasta quedar recto y centrado.
 
-**Tecnologías utilizadas:** Python · NumPy · LiDAR 3D · Odometría · HAL · WebGUI
-
 ---
 
 ## El reto: aparcar sin intervención humana
