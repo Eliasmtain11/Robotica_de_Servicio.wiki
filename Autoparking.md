@@ -136,7 +136,6 @@ La solución fue utilizar el **ángulo real del vehículo** para decidir cuándo
 
 También se incorporaron pequeños ajustes en S al final del aparcamiento. Así, el sistema puede corregir la posición basándose en lo que el vehículo está haciendo realmente y no solamente en una trayectoria teórica.
 
----
 
 ---
 
