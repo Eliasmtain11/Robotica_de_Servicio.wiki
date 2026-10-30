@@ -1,103 +1,193 @@
-# DETALLES DE LA PRÁCTICA
+# Autoparking: cómo enseñamos a un coche a aparcar solo
 
-En esta práctica, Autoparking, tenemos que programar un coche para que aparque solo en línea, entre los coches aparcados a su derecha. El coche lleva un LiDAR 3D en el techo y conocemos su posición (`x`, `y` y `yaw`) gracias a la odometría. La idea es avanzar por la calle, encontrar un hueco donde quepamos y meternos en él marcha atrás, quedando recto y centrado.
+> En esta práctica hemos desarrollado un sistema de aparcamiento autónomo en línea. El coche es capaz de observar su entorno, encontrar un hueco libre y ejecutar la maniobra hasta quedar recto y centrado.
 
-La práctica la hemos dividido en 5 partes:
+**Tecnologías utilizadas:** Python · NumPy · LiDAR 3D · Odometría · HAL · WebGUI
 
-1. LiDAR: leer la nube de puntos y quedarnos solo con lo que nos interesa.
-2. Aproximación: acercarnos a la fila de coches aparcados.
-3. Búsqueda del hueco: comprobar que a nuestra derecha hay sitio para el coche.
-4. Maniobra: colocarnos, entrar marcha atrás y enderezar.
-5. Ajuste final: meternos más si hace falta y centrarnos en el hueco.
+---
 
-# DESARROLLO DE LA PRÁCTICA
+## El reto: aparcar sin intervención humana
 
-## 1. Lectura del LiDAR
+Aparcar parece una única acción, pero para un vehículo autónomo es una sucesión de pequeñas decisiones. Primero tiene que comprender qué hay a su alrededor, después localizar un espacio suficientemente grande y, por último, controlar la velocidad y la dirección durante toda la maniobra.
 
-El LiDAR se lee con `HAL.getLidarData()`, que devuelve una lista con miles de puntos `(x, y, z)` en metros en cada lectura. Recorrer esa lista punto a punto con bucles de Python es demasiado lento, así que la pasamos a un array de `numpy`, que procesa todos los puntos de golpe.
+El objetivo de esta práctica es programar un coche para que aparque solo en línea entre los vehículos situados a su derecha. Para orientarse utiliza dos fuentes de información:
 
-El LiDAR va girado respecto al coche: su `x` apunta a la derecha y su `y` hacia delante. Además está 1.25 m por delante del centro del coche (`LIDAR_OFFSET`), así que restamos esa distancia para tener los puntos respecto al centro.
+- Un **LiDAR 3D**, que produce una nube con miles de puntos del entorno.
+- La **odometría**, que indica la posición del coche (`x`, `y`) y su orientación (`yaw`).
 
-De todos los puntos nos quedamos solo con:
+Con estos datos, el programa divide el aparcamiento en cinco etapas:
 
-* Los que están a la altura de la carrocería de un coche (`Z_MIN` y `Z_MAX`). Así quitamos el suelo y las cosas muy altas.
-* Los que no son de nuestro propio coche. El LiDAR también ve nuestro techo y nuestro capó, así que quitamos todo lo que cae dentro de un rectángulo del tamaño del coche, con un pequeño margen.
+1. Interpretar la información del LiDAR.
+2. Acercarse a la fila de coches aparcados.
+3. Buscar un hueco libre.
+4. Entrar marcha atrás y enderezar el vehículo.
+5. Ajustar la profundidad y centrarse en la plaza.
 
-Como el coche no siempre va perfectamente recto, giramos los puntos a los ejes de la calle con la función `road_points`. Así cada punto tiene una distancia a lo largo de la calle (`along`) y otra hacia la derecha (`road_right`), y los rectángulos que usamos para buscar el hueco no se tuercen aunque el coche esté girado.
+---
 
-Los puntos que usamos se pintan en rojo en la interfaz con `WebGUI.showLidar`. Solo los pintamos una de cada 5 vueltas (`DRAW_EVERY`), porque pintar en todas ralentiza el programa.
+## 1. Cómo ve el coche su entorno
 
-## 2. Aproximación a la fila
+El proceso comienza con `HAL.getLidarData()`. Esta función devuelve una nube de puntos en tres dimensiones, donde cada punto contiene sus coordenadas `x`, `y` y `z`.
 
-Al arrancar, el coche no sabe a qué distancia están los coches aparcados. Al principio buscábamos el objeto más cercano a la derecha, pero en la acera hay farolas en fila, y el coche las confundía con un coche aparcado e intentaba arrimarse a ellas.
+El programa transforma esos datos en una representación más fácil de utilizar. Primero selecciona los puntos que se encuentran a la altura de la carrocería y expresa sus coordenadas respecto al centro del vehículo. Después utiliza `road_points()` para alinear todas las mediciones con los ejes de la calle.
 
-Por eso el coche empieza yendo recto y solo mira **delante**, no en el lateral. En cuanto el LiDAR ve los primeros puntos de un coche por delante, usamos el más cercano a la derecha, que es el lateral de ese coche, para calcular a qué distancia lateral ponernos. A la derecha solo miramos hasta `AHEAD_WIDTH` (6 m), porque más lejos ya están las farolas.
+De esta manera, cada objeto puede describirse mediante dos valores muy sencillos:
 
-El objetivo es quedar con nuestro centro a `SIDE_DISTANCE` (1.6 m) del lateral de los aparcados. Para ir a esa distancia sin dar bandazos, el coche gira un ángulo proporcional al error lateral (`K_LATERAL`), limitado a `MAX_TURN` (20°), y un control proporcional de orientación (`K_YAW`) lo lleva a ese ángulo. Cuando el error baja, el coche queda paralelo a la fila.
+- **`along`**: distancia a lo largo de la calle.
+- **`road_right`**: distancia hacia la derecha del coche.
 
-## 3. Búsqueda del hueco
+Esta transformación es importante porque los rectángulos usados para buscar una plaza permanecen alineados con la carretera incluso cuando el coche está girado.
 
-Para saber si hay hueco nos imaginamos un rectángulo a nuestra derecha, del tamaño de una plaza de aparcamiento:
+Para procesar la nube de puntos se utiliza **NumPy**. En lugar de estudiar cada punto individualmente, el programa aplica las operaciones a todos los datos de una sola vez. Los puntos seleccionados también se muestran periódicamente en rojo mediante `WebGUI.showLidar()`, lo que permite observar qué parte del entorno está utilizando el sistema.
 
-* `SPOT_LENGTH = 5.5 m` de largo, centrado en nuestro coche.
-* `SPOT_WIDTH = 2.0 m` de ancho, en la franja donde están los coches aparcados.
+---
 
-Si no cae ningún punto del LiDAR dentro del rectángulo, el hueco está libre (función `spot_free`). Lo bueno de hacerlo así es que solo cuenta lo que hay dentro del rectángulo, así que da igual que haya coche delante, detrás, los dos o una pared al fondo.
+## 2. Aproximación a la fila de vehículos
 
-Cuando encontramos el hueco, la función `spot_limits` busca dónde empieza y dónde acaba:
+Al comenzar, el coche avanza en línea recta hasta encontrar una referencia delante. Cuando detecta el primer vehículo aparcado, calcula la distancia lateral hasta su carrocería y comienza a aproximarse suavemente a la fila.
 
-* El final es el culo del coche de delante.
-* El principio es el morro del coche de detrás.
-* Si no hay coche detrás, no hace falta adelantar al coche de delante: la maniobra empieza con nuestro culo a la altura del suyo, porque detrás tenemos todo el sitio que queramos.
+El objetivo es mantener el centro del coche a **1,6 metros** del lateral de los vehículos estacionados. Para lograrlo se combinan dos controles:
 
-Por pantalla se muestra la longitud del hueco encontrado.
+- Un control lateral, que corrige la distancia respecto a la fila.
+- Un control de orientación, que hace que el coche vuelva a quedar paralelo a la calle.
 
-## 4. Maniobra
+El giro se limita a un máximo de **20 grados** para evitar movimientos demasiado bruscos. A medida que disminuye el error lateral, también disminuye la corrección del volante.
 
-La maniobra la hacemos con una máquina de estados. Cada estado decide la velocidad, el volante y cuándo pasar al siguiente:
+---
 
-1. Colocarse (`position`). Seguimos paralelos a la fila hasta dejar detrás el espacio que necesita la maniobra (`MANEUVER_SPACE`). En el último tramo bajamos a velocidad de maniobra para no pasarnos.
-2. Marcha atrás con el volante a la derecha (`back_right`). La trasera empieza a entrar en el hueco. Seguimos hasta que el coche está girado `ENTRY_ANGLE` (30°) respecto a la calle, o hasta que detrás no queda sitio.
-3. Marcha atrás con el volante a la izquierda (`back_left`). El morro entra y el coche se va enderezando hasta quedar recto.
-4. Adelante con el volante a la derecha (`forward_right`). Si detrás no queda sitio antes de estar recto, avanzamos para seguir enderezando, y si delante tampoco queda sitio, volvemos a la marcha atrás.
+## 3. Cómo encuentra una plaza libre
 
-Para saber cuándo parar usamos la distancia de cada parachoques a lo que tiene delante o detrás (`bumper_distances`), con una distancia mínima de `SAFETY` (0.6 m). También calculamos dónde están las esquinas derechas del coche (`right_corners`), para que nunca se metan demasiado hacia la acera (`MAX_DEPTH`).
+Mientras avanza en paralelo a la fila, el coche imagina un rectángulo a su derecha con el tamaño mínimo de una plaza:
 
-Las decisiones las tomamos con el ángulo del coche y no con la distancia recorrida. Así, aunque el coche gire más o menos de lo esperado, cada fase acaba cuando de verdad tiene que acabar.
+| Parámetro | Valor |
+| --- | ---: |
+| Longitud del hueco | 5,5 m |
+| Anchura comprobada | 2,0 m |
+| Distancia lateral a la fila | 1,6 m |
 
-### Control de la velocidad
+La función `spot_free()` comprueba si algún punto del entorno cae dentro de ese rectángulo. Si no hay puntos, la zona se considera libre.
 
-El plugin del coche cambia la velocidad de golpe, y eso hace que las ruedas patinen. Por eso la función `drive` cambia la velocidad poco a poco, como mucho `ACCEL` (1.5 m/s²) en cada segundo de simulación. Usamos el tiempo de la simulación y no el del reloj, porque en la web la simulación va más lenta que el tiempo real.
+Cuando aparece un hueco, `spot_limits()` busca sus límites:
 
-Además, nunca mandamos una velocidad de 0: con `v = 0` el plugin pone el volante a la izquierda. Por eso, aunque el coche esté casi parado, mandamos siempre una velocidad mínima (`V_CREEP`).
+- El final del hueco corresponde a la parte trasera del coche situado delante.
+- El principio corresponde a la parte delantera del coche situado detrás.
 
-## 5. Ajuste final y centrado
+Este planteamiento permite utilizar la misma lógica en tres situaciones diferentes: una plaza entre dos coches, un espacio con un único vehículo delante o un espacio con un único vehículo detrás.
 
-Cuando el coche ya está recto, comprobamos si ha quedado suficientemente dentro del hueco (`PARK_DEPTH`). Si se ha quedado algo fuera, hace una S hacia delante para meterse más:
+---
 
-1. Retrocede recto hasta el fondo del hueco, para tener sitio delante. Si detrás no hay ningún coche cerca, este paso se salta.
-2. Avanza con el volante a la derecha, con el morro hacia la acera.
-3. Avanza con el volante a la izquierda hasta quedar recto otra vez.
+## 4. La maniobra de aparcamiento
 
-Como mucho hace `MAX_SHUFFLES` (3) ajustes. Por último, el coche se mueve recto hasta tener el mismo hueco delante que detrás. Si no hay coche detrás, se queda a 1 m del coche de delante.
+El aparcamiento se controla mediante una **máquina de estados**. Cada estado tiene una misión concreta y define la velocidad, el giro y la condición necesaria para pasar al siguiente.
 
-Todas las constantes están en la parte de arriba del código, por si queremos cambiar las `velocidades`, las `distancias de seguridad`, el `tamaño del hueco` o los `ángulos de la maniobra`.
+### Colocación inicial
 
-# Problemas que nos hemos encontrado
+Después de detectar el hueco, el coche continúa avanzando hasta dejar detrás el espacio necesario para maniobrar. En el último tramo reduce la velocidad para no sobrepasar el punto de inicio.
 
-1. El LiDAR iba muy lento: recorrer los puntos de `HAL.getLidarData()` uno a uno con bucles de Python no daba tiempo. Lo arreglamos pasando la lista a `numpy` y filtrando todos los puntos a la vez.
-2. El coche giraba menos de lo que debería: con el volante a tope describía curvas más abiertas de lo que esperábamos, así que las maniobras calculadas por distancia no salían y el coche se quedaba torcido o fuera del hueco. Lo arreglamos decidiendo cada fase por el ángulo real del coche y añadiendo las S de ajuste al final.
-3. Las ruedas patinaban al cambiar de velocidad de golpe. Lo arreglamos cambiando la velocidad poco a poco.
-4. Con velocidad 0 el volante se iba a la izquierda, así que nunca mandamos una velocidad nula.
-5. Las farolas nos confundían: al buscar los coches aparcados en el lateral, el coche se arrimaba a las farolas. Lo arreglamos haciendo la aproximación solo con los puntos que ve delante.
-6. Con solo un coche delante y ninguno detrás, el coche intentaba adelantarlo entero para empezar la maniobra y chocaba con el bordillo del final de la calle. Lo arreglamos empezando la marcha atrás antes cuando no hay coche detrás.
+### Entrada de la parte trasera
 
-# Vídeo de ejemplo
+El coche comienza a retroceder con el volante girado hacia la derecha. La parte trasera entra en la plaza mientras aumenta el ángulo respecto a la calle.
 
-Aparcamiento entre dos coches:
+La primera fase termina cuando el vehículo alcanza aproximadamente **30 grados** de orientación.
 
-[PEGAR AQUÍ EL VÍDEO 1]
+### Contravolante y alineación
 
-Aparcamiento con solo un coche delante:
+Al alcanzar ese ángulo, el volante cambia hacia la izquierda. El morro entra progresivamente en el hueco y el coche comienza a quedar paralelo a la acera.
 
-[PEGAR AQUÍ EL VÍDEO 2]
+Si se reduce demasiado el espacio disponible durante esta fase, el vehículo puede avanzar con el giro adecuado y volver a retroceder. De esta manera completa la alineación mediante pequeños movimientos controlados.
+
+### La trayectoria en forma de S
+
+La siguiente animación permite entender visualmente la trayectoria que sigue el vehículo:
+
+[![Animación de una maniobra de aparcamiento en línea](https://commons.wikimedia.org/wiki/Special:Redirect/file/ParallelParkingAnimation2.gif)](https://commons.wikimedia.org/wiki/File:ParallelParkingAnimation2.gif)
+
+*Animación de Itzuvit y Chris 73, disponible en [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:ParallelParkingAnimation2.gif) con licencia CC BY-SA 3.0.*
+
+---
+
+## 5. Seguridad durante el movimiento
+
+La función `bumper_distances()` calcula continuamente el espacio disponible delante y detrás de los parachoques. El sistema mantiene una distancia mínima de seguridad de **0,6 metros**.
+
+También se calcula la posición de las dos esquinas derechas del vehículo. Esto permite controlar hasta dónde entra el coche en la plaza y mantener una profundidad adecuada respecto al lateral de la fila.
+
+La velocidad de búsqueda es de **1,2 m/s**, mientras que durante la maniobra se reduce a **0,45 m/s**. Además, `drive()` modifica la velocidad de forma progresiva, con una aceleración máxima de **1,5 m/s²**, para conseguir movimientos más suaves.
+
+---
+
+## 6. Ajuste final y centrado
+
+Una vez que el coche vuelve a estar recto, el programa comprueba si ha entrado lo suficiente en la plaza. Si todavía está algo desplazado hacia el exterior, realiza un pequeño ajuste en forma de S:
+
+1. Retrocede en línea recta para ganar espacio delante.
+2. Avanza girando el morro hacia la plaza.
+3. Cambia el sentido del volante hasta quedar recto otra vez.
+
+El sistema puede repetir este ajuste hasta tres veces. Finalmente, compara el espacio libre delante y detrás y se mueve en línea recta hasta quedar centrado.
+
+Cuando no existe un coche detrás, utiliza el vehículo delantero como referencia y termina aproximadamente a un metro de él.
+
+---
+
+## El principal reto: el giro real del coche
+
+La mayor dificultad de la práctica fue que el vehículo describía curvas más abiertas de lo esperado. Por este motivo, una maniobra calculada únicamente a partir de la distancia recorrida podía terminar con el coche torcido o demasiado fuera del hueco.
+
+La solución fue utilizar el **ángulo real del vehículo** para decidir cuándo debe terminar cada fase. El coche no cambia de estado porque haya recorrido una distancia fija, sino porque ha alcanzado la orientación necesaria.
+
+También se incorporaron pequeños ajustes en S al final del aparcamiento. Así, el sistema puede corregir la posición basándose en lo que el vehículo está haciendo realmente y no solamente en una trayectoria teórica.
+
+---
+
+## Parámetros principales
+
+Las constantes situadas al principio del código permiten modificar fácilmente el comportamiento del vehículo:
+
+| Constante | Valor | Función |
+| --- | ---: | --- |
+| `SIDE_DISTANCE` | 1,6 m | Separación respecto a la fila |
+| `SPOT_LENGTH` | 5,5 m | Longitud mínima de la plaza |
+| `SPOT_WIDTH` | 2,0 m | Anchura de la zona comprobada |
+| `ENTRY_ANGLE` | 30° | Ángulo para iniciar el contravolante |
+| `SAFETY` | 0,6 m | Distancia mínima de seguridad |
+| `V_SEARCH` | 1,2 m/s | Velocidad durante la búsqueda |
+| `V_MANEUVER` | 0,45 m/s | Velocidad durante el aparcamiento |
+| `MAX_SHUFFLES` | 3 | Número máximo de ajustes finales |
+
+---
+
+## Demostraciones
+
+### Aparcamiento entre dos coches
+
+En esta prueba se observa el proceso completo: detección del hueco, colocación, entrada marcha atrás, alineación y centrado final.
+
+[![Vídeo: aparcamiento entre dos coches](https://img.youtube.com/vi/5eju94qMdoM/hqdefault.jpg)](https://youtu.be/5eju94qMdoM)
+
+[Ver el vídeo en YouTube](https://youtu.be/5eju94qMdoM)
+
+### Aparcamiento con un único coche delante
+
+El vehículo delantero sirve como referencia para localizar el final de la plaza. Como la parte trasera está libre, el sistema puede comenzar la maniobra sin necesitar un segundo vehículo que delimite el hueco.
+
+[![Vídeo: aparcamiento con un coche delante](https://img.youtube.com/vi/qY7PlPv-31k/hqdefault.jpg)](https://youtu.be/qY7PlPv-31k)
+
+[Ver el vídeo en YouTube](https://youtu.be/qY7PlPv-31k)
+
+### Aparcamiento con un único coche detrás
+
+En este caso, el coche situado detrás marca el inicio del hueco. El sistema utiliza esa referencia para colocarse, ejecutar la entrada y ajustar después su posición final.
+
+[![Vídeo: aparcamiento con un coche detrás](https://img.youtube.com/vi/30KMLosdF1s/hqdefault.jpg)](https://youtu.be/30KMLosdF1s)
+
+[Ver el vídeo en YouTube](https://youtu.be/30KMLosdF1s)
+
+---
+
+## Conclusión
+
+El resultado de la práctica no depende de memorizar una trayectoria rígida. El coche observa el entorno, toma una decisión y comprueba el resultado antes de continuar.
+
+El LiDAR aporta la información espacial, la odometría mantiene una referencia estable y la máquina de estados transforma una maniobra compleja en una secuencia de objetivos pequeños. Gracias a esta combinación, el mismo programa puede resolver diferentes configuraciones del hueco y terminar con el vehículo recto, dentro de la plaza y correctamente centrado.
+
