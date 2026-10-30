@@ -138,21 +138,6 @@ También se incorporaron pequeños ajustes en S al final del aparcamiento. Así,
 
 ---
 
-## Parámetros principales
-
-Las constantes situadas al principio del código permiten modificar fácilmente el comportamiento del vehículo:
-
-| Constante | Valor | Función |
-| --- | ---: | --- |
-| `SIDE_DISTANCE` | 1,6 m | Separación respecto a la fila |
-| `SPOT_LENGTH` | 5,5 m | Longitud mínima de la plaza |
-| `SPOT_WIDTH` | 2,0 m | Anchura de la zona comprobada |
-| `ENTRY_ANGLE` | 30° | Ángulo para iniciar el contravolante |
-| `SAFETY` | 0,6 m | Distancia mínima de seguridad |
-| `V_SEARCH` | 1,2 m/s | Velocidad durante la búsqueda |
-| `V_MANEUVER` | 0,45 m/s | Velocidad durante el aparcamiento |
-| `MAX_SHUFFLES` | 3 | Número máximo de ajustes finales |
-
 ---
 
 ## Demostraciones
