@@ -147,7 +147,7 @@ En esta prueba se observa el proceso completo: detección del hueco, colocación
 
 [![Vídeo: aparcamiento entre dos coches](https://img.youtube.com/vi/5eju94qMdoM/hqdefault.jpg)](https://youtu.be/5eju94qMdoM)
 
-[Ver el vídeo en YouTube](https://youtu.be/5eju94qMdoM)
+[Ver el vídeo en YouTube](https://youtu.be/pDDm9D6nFmI)
 
 ### Aparcamiento con un único coche delante
 
