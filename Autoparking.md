@@ -4,7 +4,7 @@
 
 ---
 
-## El reto: aparcar sin intervención humana
+## Objetivo
 
 Aparcar parece una única acción, pero para un vehículo autónomo es una sucesión de pequeñas decisiones. Primero tiene que comprender qué hay a su alrededor, después localizar un espacio suficientemente grande y, por último, controlar la velocidad y la dirección durante toda la maniobra.
 
